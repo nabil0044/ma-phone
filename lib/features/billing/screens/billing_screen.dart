@@ -69,10 +69,12 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
     // cooldown to prevent double scan
     await Future.delayed(const Duration(seconds: 2));
-    if (mounted) setState(() {
-      _isProcessing = false;
-      _lastScanned = null;
-    });
+    if (mounted) {
+      setState(() {
+        _isProcessing = false;
+        _lastScanned = null;
+      });
+    }
   }
 
   Future<void> _checkout() async {
@@ -80,7 +82,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     if (items.isEmpty) return;
 
     final total = ref.read(cartTotalProvider);
-    final billNumber = 'BILL-${const Uuid().v4().substring(0, 8).toUpperCase()}';
+    final billNumber =
+        'BILL-${const Uuid().v4().substring(0, 8).toUpperCase()}';
 
     final bill = Bill(
       billNumber: billNumber,
@@ -94,7 +97,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
     // Deduct stock
     for (final item in items) {
-      final product = await DatabaseHelper.instance.getProductByBarcode(item.barcode);
+      final product = await DatabaseHelper.instance.getProductByBarcode(
+        item.barcode,
+      );
       if (product != null) {
         await DatabaseHelper.instance.updateProductQuantity(
           item.barcode,
@@ -151,9 +156,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 duration: const Duration(milliseconds: 300),
                 height: _isScanning ? 220 : 60,
                 decoration: BoxDecoration(
-                  color: _isScanning
-                      ? Colors.black
-                      : const Color(0xFF2563EB),
+                  color: _isScanning ? Colors.black : const Color(0xFF2563EB),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: _isScanning
@@ -170,8 +173,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                             top: 8,
                             right: 8,
                             child: GestureDetector(
-                              onTap: () =>
-                                  setState(() => _isScanning = false),
+                              onTap: () => setState(() => _isScanning = false),
                               child: const CircleAvatar(
                                 backgroundColor: Colors.black54,
                                 child: Icon(Icons.close, color: Colors.white),
@@ -181,7 +183,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                           if (_isProcessing)
                             const Center(
                               child: CircularProgressIndicator(
-                                  color: Colors.white),
+                                color: Colors.white,
+                              ),
                             ),
                         ],
                       )
@@ -190,11 +193,14 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                         children: [
                           Icon(Icons.qr_code_scanner, color: Colors.white),
                           SizedBox(width: 8),
-                          Text('Tap to Scan Barcode',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600)),
+                          Text(
+                            'Tap to Scan Barcode',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ],
                       ),
               ),
@@ -208,22 +214,28 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.shopping_cart_outlined,
-                            size: 64, color: Colors.grey),
+                        Icon(
+                          Icons.shopping_cart_outlined,
+                          size: 64,
+                          color: Colors.grey,
+                        ),
                         SizedBox(height: 12),
-                        Text('Cart is empty',
-                            style:
-                                TextStyle(color: Colors.grey, fontSize: 16)),
+                        Text(
+                          'Cart is empty',
+                          style: TextStyle(color: Colors.grey, fontSize: 16),
+                        ),
                         SizedBox(height: 4),
-                        Text('Scan a product to add it',
-                            style: TextStyle(color: Colors.grey)),
+                        Text(
+                          'Scan a product to add it',
+                          style: TextStyle(color: Colors.grey),
+                        ),
                       ],
                     ),
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: cartItems.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final item = cartItems[index];
                       return _CartItemCard(item: item);
@@ -239,7 +251,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 color: Colors.white,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.08),
+                    color: Colors.black.withValues(alpha: 0.08),
                     blurRadius: 10,
                     offset: const Offset(0, -4),
                   ),
@@ -250,14 +262,21 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Total',
-                          style: TextStyle(
-                              fontSize: 18, fontWeight: FontWeight.bold)),
-                      Text('Rs. ${total.toStringAsFixed(2)}',
-                          style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF2563EB))),
+                      const Text(
+                        'Total',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Rs. ${total.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF2563EB),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -269,12 +288,15 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                         backgroundColor: const Color(0xFF16A34A),
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       onPressed: _checkout,
                       icon: const Icon(Icons.receipt),
-                      label: const Text('Checkout & Generate Bill',
-                          style: TextStyle(fontSize: 16)),
+                      label: const Text(
+                        'Checkout & Generate Bill',
+                        style: TextStyle(fontSize: 16),
+                      ),
                     ),
                   ),
                 ],
@@ -288,7 +310,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
 // ── Cart Item Card ─────────────────────────────────────────
 class _CartItemCard extends ConsumerWidget {
-  final item;
+  final BillItem item;
   const _CartItemCard({required this.item});
 
   @override
@@ -304,11 +326,14 @@ class _CartItemCard extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(item.name,
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text('Rs. ${item.price.toStringAsFixed(2)} each',
-                      style:
-                          const TextStyle(color: Colors.grey, fontSize: 12)),
+                  Text(
+                    item.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    'Rs. ${item.price.toStringAsFixed(2)} each',
+                    style: const TextStyle(color: Colors.grey, fontSize: 12),
+                  ),
                 ],
               ),
             ),
@@ -322,9 +347,13 @@ class _CartItemCard extends ConsumerWidget {
                   icon: const Icon(Icons.remove_circle_outline),
                   color: Colors.red,
                 ),
-                Text('${item.quantity}',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(
+                  '${item.quantity}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
                 IconButton(
                   onPressed: () => ref
                       .read(cartProvider.notifier)
@@ -340,8 +369,9 @@ class _CartItemCard extends ConsumerWidget {
               child: Text(
                 'Rs. ${item.subtotal.toStringAsFixed(2)}',
                 style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF2563EB)),
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF2563EB),
+                ),
                 textAlign: TextAlign.right,
               ),
             ),
