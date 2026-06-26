@@ -4,6 +4,10 @@ A full-featured, offline-first Point of Sale and Inventory Management mobile app
 
 ---
 
+### App Initial version v1.0.0. View releases tab to download the APK and try the app.
+
+---
+
 ## Table of Contents
 
 - [Features](#features)
