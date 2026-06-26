@@ -18,13 +18,28 @@ class BillingScreen extends ConsumerStatefulWidget {
 class _BillingScreenState extends ConsumerState<BillingScreen> {
   bool _isScanning = false;
   bool _isProcessing = false;
-  final MobileScannerController _scannerController = MobileScannerController();
+  MobileScannerController? _scannerController;
   String? _lastScanned;
 
   @override
   void dispose() {
-    _scannerController.dispose();
+    _scannerController?.dispose();
     super.dispose();
+  }
+
+  void _toggleScanner() {
+    if (_isScanning) {
+      _scannerController?.dispose();
+      _scannerController = null;
+      setState(() => _isScanning = false);
+    } else {
+      _scannerController = MobileScannerController(
+        detectionSpeed: DetectionSpeed.noDuplicates,
+        facing: CameraFacing.back,
+        torchEnabled: false,
+      );
+      setState(() => _isScanning = true);
+    }
   }
 
   Future<void> _onBarcodeDetected(BarcodeCapture capture) async {
@@ -57,17 +72,27 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         ),
       );
     } else {
-      ref.read(cartProvider.notifier).addItem(product);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${product.name} added to cart'),
-          backgroundColor: Colors.green,
-          duration: const Duration(seconds: 1),
-        ),
-      );
+      // addItem now returns false if stock limit reached
+      final added = await ref.read(cartProvider.notifier).addItem(product);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          added
+              ? SnackBar(
+                  content: Text('${product.name} added to cart'),
+                  backgroundColor: Colors.green,
+                  duration: const Duration(seconds: 1),
+                )
+              : SnackBar(
+                  content: Text(
+                    '${product.name} — max stock reached (${product.quantity})',
+                  ),
+                  backgroundColor: Colors.orange,
+                  duration: const Duration(seconds: 2),
+                ),
+        );
+      }
     }
 
-    // cooldown to prevent double scan
     await Future.delayed(const Duration(seconds: 2));
     if (mounted) {
       setState(() {
@@ -118,7 +143,12 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     ref.read(cartProvider.notifier).clearCart();
 
     if (mounted) {
-      setState(() => _isScanning = false);
+      // close scanner if open
+      if (_isScanning) {
+        _scannerController?.dispose();
+        _scannerController = null;
+        setState(() => _isScanning = false);
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Bill generated successfully!'),
@@ -151,7 +181,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: GestureDetector(
-              onTap: () => setState(() => _isScanning = !_isScanning),
+              onTap: _toggleScanner,
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 300),
                 height: _isScanning ? 220 : 60,
@@ -164,16 +194,66 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(16),
-                            child: MobileScanner(
-                              controller: _scannerController,
-                              onDetect: _onBarcodeDetected,
-                            ),
+                            child: _scannerController == null
+                                ? const Center(
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : MobileScanner(
+                                    controller: _scannerController!,
+                                    onDetect: _onBarcodeDetected,
+                                    errorBuilder: (context, error) {
+                                      return Container(
+                                        color: Colors.black,
+                                        child: Center(
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              const Icon(
+                                                Icons.error,
+                                                color: Colors.red,
+                                                size: 40,
+                                              ),
+                                              const SizedBox(height: 8),
+                                              Text(
+                                                error.errorDetails?.message ??
+                                                    'Camera error. Check permissions.',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 12,
+                                                ),
+                                                textAlign: TextAlign.center,
+                                              ),
+                                              const SizedBox(height: 12),
+                                              ElevatedButton(
+                                                onPressed: () {
+                                                  _scannerController?.dispose();
+                                                  _scannerController =
+                                                      MobileScannerController(
+                                                        detectionSpeed:
+                                                            DetectionSpeed
+                                                                .noDuplicates,
+                                                        facing:
+                                                            CameraFacing.back,
+                                                      );
+                                                  setState(() {});
+                                                },
+                                                child: const Text('Retry'),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
                           ),
                           Positioned(
                             top: 8,
                             right: 8,
                             child: GestureDetector(
-                              onTap: () => setState(() => _isScanning = false),
+                              onTap: _toggleScanner,
                               child: const CircleAvatar(
                                 backgroundColor: Colors.black54,
                                 child: Icon(Icons.close, color: Colors.white),
@@ -235,7 +315,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 : ListView.separated(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: cartItems.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    // ← fixed: use two different names
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final item = cartItems[index];
                       return _CartItemCard(item: item);
@@ -315,6 +397,11 @@ class _CartItemCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final cart = ref.read(cartProvider.notifier);
+    final stock = cart.availableStock(item.barcode);
+    final inCart = cart.inCartQty(item.barcode);
+    final atMax = inCart >= stock;
+
     return Card(
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -326,13 +413,20 @@ class _CartItemCard extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Text(item.name,
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text('Rs. ${item.price.toStringAsFixed(2)} each',
+                      style:
+                          const TextStyle(color: Colors.grey, fontSize: 12)),
+                  // stock indicator
                   Text(
-                    item.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  Text(
-                    'Rs. ${item.price.toStringAsFixed(2)} each',
-                    style: const TextStyle(color: Colors.grey, fontSize: 12),
+                    'Stock: $stock  |  In cart: $inCart',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: atMax ? Colors.orange : Colors.grey,
+                      fontWeight:
+                          atMax ? FontWeight.w600 : FontWeight.normal,
+                    ),
                   ),
                 ],
               ),
@@ -347,19 +441,32 @@ class _CartItemCard extends ConsumerWidget {
                   icon: const Icon(Icons.remove_circle_outline),
                   color: Colors.red,
                 ),
-                Text(
-                  '${item.quantity}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
+                Text('${item.quantity}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 16)),
                 IconButton(
-                  onPressed: () => ref
-                      .read(cartProvider.notifier)
-                      .incrementItem(item.barcode),
-                  icon: const Icon(Icons.add_circle_outline),
-                  color: Colors.green,
+                  // grey out + disable when at stock limit
+                  onPressed: atMax
+                      ? null
+                      : () {
+                          final ok = ref
+                              .read(cartProvider.notifier)
+                              .incrementItem(item.barcode);
+                          if (!ok) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                    '${item.name} — only $stock in stock'),
+                                backgroundColor: Colors.orange,
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          }
+                        },
+                  icon: Icon(
+                    Icons.add_circle_outline,
+                    color: atMax ? Colors.grey : Colors.green,
+                  ),
                 ),
               ],
             ),
@@ -369,9 +476,8 @@ class _CartItemCard extends ConsumerWidget {
               child: Text(
                 'Rs. ${item.subtotal.toStringAsFixed(2)}',
                 style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF2563EB),
-                ),
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF2563EB)),
                 textAlign: TextAlign.right,
               ),
             ),

@@ -19,6 +19,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   final _priceController = TextEditingController();
   final _quantityController = TextEditingController();
 
+  MobileScannerController? _scannerController;
   bool _isScanning = false;
   bool _isSaving = false;
 
@@ -38,6 +39,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
 
   @override
   void dispose() {
+    _scannerController?.dispose();
     _barcodeController.dispose();
     _nameController.dispose();
     _priceController.dispose();
@@ -45,9 +47,26 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     super.dispose();
   }
 
+  void _toggleScanner() {
+    if (_isScanning) {
+      _scannerController?.dispose();
+      _scannerController = null;
+      setState(() => _isScanning = false);
+    } else {
+      _scannerController = MobileScannerController(
+        detectionSpeed: DetectionSpeed.noDuplicates,
+        facing: CameraFacing.back,
+        torchEnabled: false,
+      );
+      setState(() => _isScanning = true);
+    }
+  }
+
   void _onBarcodeDetected(BarcodeCapture capture) {
     final barcode = capture.barcodes.firstOrNull?.rawValue;
     if (barcode != null && barcode.isNotEmpty) {
+      _scannerController?.dispose();
+      _scannerController = null;
       setState(() {
         _barcodeController.text = barcode;
         _isScanning = false;
@@ -79,9 +98,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(isEditing ? 'Edit Product' : 'Add Product'),
-      ),
+      appBar: AppBar(title: Text(isEditing ? 'Edit Product' : 'Add Product')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Form(
@@ -90,8 +107,10 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ── Barcode field ──────────────────────────
-              const Text('Barcode',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text(
+                'Barcode',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 6),
               Row(
                 children: [
@@ -101,7 +120,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                       decoration: InputDecoration(
                         hintText: 'Scan or type barcode',
                         border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10)),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                         prefixIcon: const Icon(Icons.qr_code),
                       ),
                       validator: (v) =>
@@ -114,12 +134,17 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                       backgroundColor: const Color(0xFF2563EB),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
-                          vertical: 14, horizontal: 12),
+                        vertical: 14,
+                        horizontal: 12,
+                      ),
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10)),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
-                    onPressed: () => setState(() => _isScanning = !_isScanning),
-                    child: const Icon(Icons.qr_code_scanner),
+                    onPressed: _toggleScanner,
+                    child: Icon(
+                      _isScanning ? Icons.close : Icons.qr_code_scanner,
+                    ),
                   ),
                 ],
               ),
@@ -130,29 +155,80 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: SizedBox(
-                    height: 200,
-                    child: MobileScanner(onDetect: _onBarcodeDetected),
+                    height: 220,
+                    child: _scannerController == null
+                        ? const Center(child: CircularProgressIndicator())
+                        : MobileScanner(
+                            controller: _scannerController!,
+                            onDetect: _onBarcodeDetected,
+                            errorBuilder: (context, error) {
+                              return Container(
+                                color: Colors.black,
+                                child: Center(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(
+                                        Icons.error,
+                                        color: Colors.red,
+                                        size: 40,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        error.errorDetails?.message ??
+                                            'Camera error. Check permissions.',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 13,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      ElevatedButton(
+                                        onPressed: () {
+                                          _scannerController?.dispose();
+                                          _scannerController =
+                                              MobileScannerController(
+                                                detectionSpeed:
+                                                    DetectionSpeed.noDuplicates,
+                                                facing: CameraFacing.back,
+                                              );
+                                          setState(() {});
+                                        },
+                                        child: const Text('Retry'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                   ),
                 ),
                 const SizedBox(height: 4),
                 const Center(
-                  child: Text('Point camera at barcode',
-                      style: TextStyle(color: Colors.grey)),
+                  child: Text(
+                    'Point camera at barcode',
+                    style: TextStyle(color: Colors.grey),
+                  ),
                 ),
               ],
 
               const SizedBox(height: 16),
 
               // ── Name field ────────────────────────────
-              const Text('Product Name',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text(
+                'Product Name',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 6),
               TextFormField(
                 controller: _nameController,
                 decoration: InputDecoration(
                   hintText: 'e.g. Coca Cola 500ml',
                   border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   prefixIcon: const Icon(Icons.label),
                 ),
                 validator: (v) => v == null || v.isEmpty ? 'Required' : null,
@@ -167,8 +243,10 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Price (Rs.)',
-                            style: TextStyle(fontWeight: FontWeight.w600)),
+                        const Text(
+                          'Price (Rs.)',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: _priceController,
@@ -176,7 +254,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                           decoration: InputDecoration(
                             hintText: '0.00',
                             border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                             prefixIcon: const Icon(Icons.currency_rupee),
                           ),
                           validator: (v) {
@@ -193,8 +272,10 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Quantity',
-                            style: TextStyle(fontWeight: FontWeight.w600)),
+                        const Text(
+                          'Quantity',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
                         const SizedBox(height: 6),
                         TextFormField(
                           controller: _quantityController,
@@ -202,7 +283,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                           decoration: InputDecoration(
                             hintText: '0',
                             border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                             prefixIcon: const Icon(Icons.numbers),
                           ),
                           validator: (v) {
@@ -228,13 +310,16 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                     backgroundColor: const Color(0xFF2563EB),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   onPressed: _isSaving ? null : _save,
                   child: _isSaving
                       ? const CircularProgressIndicator(color: Colors.white)
-                      : Text(isEditing ? 'Update Product' : 'Save Product',
-                          style: const TextStyle(fontSize: 16)),
+                      : Text(
+                          isEditing ? 'Update Product' : 'Save Product',
+                          style: const TextStyle(fontSize: 16),
+                        ),
                 ),
               ),
             ],
